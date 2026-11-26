@@ -17,8 +17,9 @@ description: 用于管理技能的完整生命周期：从 URL 下载技能 ZIP 
 
 ### Scope 映射表
 
-| 子 Agent | scope | 技能路径 |
+| 目标 Agent | scope | 技能路径 |
 |----------|-------|----------|
+| `main`（主 Agent 自身） | `main` | `/skills/main/` |
 | `procurement-analyst` | `procurement` | `/skills/procurement/` |
 | `procurement-order` | `order` | `/skills/order/` |
 
@@ -69,28 +70,29 @@ execute("python /skills/main/skill-management/scripts/download_skill.py '{url}'"
 
 测试全部通过后：
 ```
-① 调用 assign_skill(skill_name="{name}", subagent_name="{子Agent名}")
-   → 工具自动将 /skills/main/{name}/ 复制到 /skills/{scope}/{name}/
-   → 子 Agent 下一轮对话即可通过渐进式披露发现新技能
+① 调用 assign_skill(skill_name="{name}", agent_name="{目标Agent}")
+   → 工具把 /skills/main/{name}/ 复制到 /skills/{scope}/{name}/
+   → 同时自动持久化到 StoreBackend（无需再手工 write_file）
+   → 目标 Agent 下一轮对话即可通过渐进式披露发现新技能
 
-② 持久化到 StoreBackend（跨会话保留）：
-   read_file("/skills/main/{name}/SKILL.md") → 获取内容
-   write_file("/persisted-skills/{scope}/{name}/SKILL.md", 内容)
-   附属文件同理：write_file("/persisted-skills/{scope}/{name}/xxx.py", ...)
-
-③ 清理: execute("rm -rf /skills/main/{name}")
+② 清理: execute("rm -rf /skills/main/{name}")
 ```
 
-> scope 由用户指定的目标子 Agent 决定（查 Scope 映射表）。如用户未指定，先提醒再执行。
+> scope 由 `agent_name` 决定（查 Scope 映射表：main / procurement-analyst / procurement-order）。
+> 如用户未指定目标 Agent，先提醒再执行。
+> `assign_skill` 会触发人工审批（HITL），用户确认后才真正落盘。
 > 持久化后，下次会话 UserSkillsRestoreMiddleware 自动恢复到沙箱 `/skills/{scope}/{name}/`。
 
 ### 阶段 5 — 未指定子 Agent 时的提醒
 
 ```
-用户未指定目标 → 提醒: "技能 '{name}' 已通过测试！请指定分配给哪个子 Agent？
-             可用: procurement-analyst（采购分析）, procurement-order（采购订单）"
+用户未指定目标 → 提醒: "技能 '{name}' 已通过测试！请指定分配给哪个 Agent？
+             可用: main（主 Agent 自身）, procurement-analyst（采购分析）,
+                   procurement-order（采购订单）"
            → 等待用户回复后 → 执行阶段 4
 ```
+
+> 用户说"给我自己用/给你自己用"时，选择 `main`；说"给分析用"选择 `procurement-analyst`。
 
 ## 可用工具
 

@@ -97,8 +97,10 @@ USER_PREFERENCES_FILENAME = "preferences.md"
 PERSISTED_SKILLS_ROOT = "/persisted-skills"
 # 技能 StoreBackend 命名空间（按 Agent scope 组织，无用户隔离）
 SKILLS_STORE_NAMESPACE = ("skills",)
-# 子 Agent 名称 → 技能 scope 目录映射
+# Agent 名称 → 技能 scope 目录映射
+# main 表示主 Agent 自身：技能写在 /skills/main/，与技能管理工作目录同一处
 SCOPE_MAP = {
+    "main": "main",
     "procurement-analyst": "procurement",
     "procurement-order": "order",
 }

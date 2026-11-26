@@ -14,8 +14,9 @@
 | 工具接入 | 自建 MCP Server 封装 Java ERP 接口（8 个工具）；26 个图表工具合并为 1 个 `generate_visualization`；`web_search` 兜底 |
 | 用户级沙箱 | 每个用户一个 OpenSandbox：预热、Mongo 注册表、断线重连、健康检查、代理热替换 |
 | 记忆与技能 | `/memories`、`/persisted-skills` 路由到 StoreBackend；`/skills` 落在沙箱；本地技能增量同步、用户技能每轮恢复 |
+| **技能自进化** | Agent 可按 URL 下载技能、按需求**现场生成技能**，沙箱内自测后分配给**自身或子 Agent**，并持久化到 Store；`assign_skill` 带人工审批 |
 | 流式对话 | SSE 推送 token / 工具开始与结果 / 子 Agent 流；系统提示与内部调用不外泄 |
-| HITL | 下单/改单触发审批中断；数据缺失触发补充中断；`/resume` 恢复执行 |
+| HITL | 下单/改单触发审批；技能分配（assign_skill）需确认；数据缺失触发补充；`/resume` 恢复执行 |
 | 会话历史 | MongoDBSaver 持久化 checkpoint；展示消息（含子 Agent 消息）单独落库供前端回放 |
 
 ---
@@ -174,15 +175,14 @@ OPENSANDBOX_INSECURE_SERVER=YES opensandbox-server --config /etc/opensandbox/con
 
 | 顺序 | 中间件 | 作用 |
 |---|---|---|
-| 1 | ToolError | 工具异常 → ToolMessage，避免整轮崩溃 |
-| 2 | SandboxHealth | 每轮 ping；失败则重建并热替换，补传 AGENTS.md |
-| 3 | ContextInjection | 注入 user_id / username / 偏好路径 |
-| 4 | SkillsSync | 本地技能 → 沙箱（每目录一次 glob 比对，支持重建后回填） |
-| 5 | UserSkillsRestore | StoreBackend → 沙箱（用户安装的技能） |
-| 6 | Summarization | 自动摘要 + `compact_conversation` 工具 |
-| 7 | MemoryUpdate | 从对话提取供应商/需求，写回 `/memories` |
-| 8 | CircuitBreaker | 连续沙箱基础设施错误 → 熔断，避免无效重试 |
-| 9/10 | Model/Tool CallLimit | 调用上限 |
+| 1 | SandboxHealth | 每轮 ping；失败则重建并热替换，补传 AGENTS.md |
+| 2 | ContextInjection | 注入 user_id / username / 偏好路径 |
+| 3 | SkillsSync | 本地技能 → 沙箱（每目录一次 glob 比对，支持重建后回填） |
+| 4 | UserSkillsRestore | StoreBackend → 沙箱（用户/Agent 自进化技能） |
+| 5 | Summarization | 自动摘要 + `compact_conversation` 工具 |
+| 6 | MemoryUpdate | 从对话提取供应商/需求，写回 `/memories` |
+| 7 | CircuitBreaker | 连续沙箱基础设施错误 → 熔断，避免无效重试 |
+| 8/9 | Model/Tool CallLimit | 调用上限 |
 
 ### 5. HITL 流程
 
@@ -200,6 +200,19 @@ OPENSANDBOX_INSECURE_SERVER=YES opensandbox-server --config /etc/opensandbox/con
 ### 6. 子 Agent：同步 vs 异步
 
 当前使用**同步子 Agent**：实现简单、共享同一沙箱与记忆，适合"单轮内完成"的分析任务；代价是长任务会阻塞对话。异步子 Agent（远程 Agent Protocol Server）已在代码中留有配置位，但需要独立部署，暂未启用。
+
+### 7. 技能自进化（运行时扩展能力）
+
+主 Agent 内置 `skill-management` 技能，可以在**不改代码、不重启**的情况下获得新能力：
+
+1. **下载**：用户给技能 ZIP URL → 沙箱内 `download_skill.py` 下载、解压、校验 frontmatter
+2. **创建**：用户只描述需求 → Agent 现场生成 `SKILL.md`（及附属脚本）写入 `/skills/main/{name}/`
+3. **自测**：沙箱内 `py_compile` / `--help` 验证，失败自行修复重试
+4. **分配**：`assign_skill(skill_name, agent_name)` → 复制到 `/skills/{scope}/` 并写入 Store（namespace `("skills",)`）
+5. **恢复**：后续每轮 `UserSkillsRestore` 把 Store 技能铺回沙箱，目标 Agent 通过渐进式披露自动发现
+
+目标可以是子 Agent（`procurement-analyst` / `procurement-order`），也可以是主 Agent 自身（`main`）。
+`assign_skill` 已接入 HITL：分配前需要人工审批，避免自生成代码未经确认就落盘。
 
 ---
 
@@ -244,12 +257,13 @@ python test/test_all_tools.py     # ERP 工具端到端
 
 ## 已知限制 / Roadmap
 
-- **记忆存储**：`STORE` 目前是 `InMemoryStore`，进程重启后 `/memories` 与用户技能会丢失；生产应切换 `MongoDBStore`
+- **记忆存储**：`STORE` 目前是 `InMemoryStore`，进程重启后 `/memories` 与自进化技能会丢失；生产应切换 `MongoDBStore`
 - **鉴权**：user_id 来自 `X-User-Id` 请求头，未做登录鉴权；CORS 当前为 `*`
 - **沙箱 TTL**：默认 10 分钟，长任务需调整（`sandbox_setup.py`）
 - **部署**：暂无 Docker Compose；依赖内网沙箱与 Java 后端
 - **测试**：目前为冒烟级，尚未覆盖 HITL 恢复、沙箱重建等关键路径
 - **异步子 Agent**：代码留位，未部署
+- **`ToolErrorMiddleware`**：已实现但暂未挂载——它会捕获 `Exception`，直接挂载会把 LangGraph 的 `GraphInterrupt` 一并吞掉，需先排除中断异常才能启用
 
 ---
 

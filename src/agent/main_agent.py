@@ -281,6 +281,8 @@ async def create_main_agent(
         store=STORE,
         checkpointer=CHECKPOINTER,
         context_schema=ProcurementContext,
+        # 技能分配（含 Agent 自生成技能）先人工确认，批准后才复制+持久化
+        interrupt_on={"assign_skill": True},
     )
 
     logger.info(f"=== 用户 {user_id} Agent Graph 创建完成 ===")
