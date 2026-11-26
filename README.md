@@ -1,61 +1,258 @@
-# New LangGraph Project
+# ERP 采购智能助手
 
-[![CI](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/unit-tests.yml/badge.svg)](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/unit-tests.yml)
-[![Integration Tests](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/integration-tests.yml/badge.svg)](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/integration-tests.yml)
+基于 **DeepAgents** 的多 Agent 采购助手：主 Agent 负责协调，两个子 Agent 分别处理**采购分析**与**订单操作**；每个用户拥有独立的 **OpenSandbox** 沙箱；支持流式对话、人工审批（HITL）、MongoDB 会话持久化与技能热同步。
 
-This template demonstrates a simple application implemented using [LangGraph](https://github.com/langchain-ai/langgraph), designed for showing how to get started with [LangGraph Server](https://langchain-ai.github.io/langgraph/concepts/langgraph_server/#langgraph-server) and using [LangGraph Studio](https://langchain-ai.github.io/langgraph/concepts/langgraph_studio/), a visual debugging IDE.
+> 技术栈：DeepAgents 0.7 · LangGraph 1.x · FastAPI · Vue 3 · MongoDB · MCP (FastMCP) · OpenSandbox
 
-<div align="center">
-  <img src="./static/studio_ui.png" alt="Graph view in LangGraph studio UI" width="75%" />
-</div>
+---
 
-The core logic defined in `src/agent/graph.py`, showcases an single-step application that responds with a fixed string and the configuration provided.
+## 功能概览
 
-You can extend this graph to orchestrate more complex agentic workflows that can be visualized and debugged in LangGraph Studio.
+| 能力 | 说明 |
+|---|---|
+| 多 Agent 编排 | 主 Agent 委派 `procurement-analyst`（比价/行情/报告）与 `procurement-order`（下单/改单/查单） |
+| 工具接入 | 自建 MCP Server 封装 Java ERP 接口（8 个工具）；26 个图表工具合并为 1 个 `generate_visualization`；`web_search` 兜底 |
+| 用户级沙箱 | 每个用户一个 OpenSandbox：预热、Mongo 注册表、断线重连、健康检查、代理热替换 |
+| 记忆与技能 | `/memories`、`/persisted-skills` 路由到 StoreBackend；`/skills` 落在沙箱；本地技能增量同步、用户技能每轮恢复 |
+| 流式对话 | SSE 推送 token / 工具开始与结果 / 子 Agent 流；系统提示与内部调用不外泄 |
+| HITL | 下单/改单触发审批中断；数据缺失触发补充中断；`/resume` 恢复执行 |
+| 会话历史 | MongoDBSaver 持久化 checkpoint；展示消息（含子 Agent 消息）单独落库供前端回放 |
 
-## Getting Started
+---
 
-1. Install dependencies, along with the [LangGraph CLI](https://langchain-ai.github.io/langgraph/concepts/langgraph_cli/), which will be used to run the server.
+## 架构
+
+```mermaid
+flowchart LR
+    UI["Vue 3 前端 :3000"] -->|SSE /api/chat/stream| API["FastAPI :8090"]
+    API --> Loader["AgentLoader<br/>per-user graph 缓存"]
+    Loader --> Agent["主 Agent<br/>create_deep_agent"]
+    Agent --> SubA["procurement-analyst"]
+    Agent --> SubO["procurement-order"]
+    Agent --> MW["中间件栈<br/>上下文/技能/记忆/熔断/限流"]
+    Agent --> BE["CompositeBackend"]
+
+    BE -->|default| Proxy["SandboxBackendProxy<br/>(热替换)"]
+    Proxy --> SB["OpenSandbox Server :8080"]
+    SB --> Docker["Docker 容器<br/>/skills /analysis /data"]
+    BE -->|/memories /persisted-skills| Store["StoreBackend"]
+    Store --> Mem[("Store（开发期 InMemory）")]
+
+    Agent --> CK[("MongoDB<br/>checkpoints")]
+    API --> DM[("MongoDB<br/>session_display_messages")]
+
+    Agent -->|streamable http| MCP["MCP Server :8000"]
+    MCP --> ERP["Java ERP 后端 :8080/api"]
+    Agent -->|图表| ChartMCP["分析 MCP<br/>generate_* 图表"]
+```
+
+---
+
+## 目录结构
+
+```
+ERP_OPENCLAW/
+├── src/
+│   ├── agent/
+│   │   ├── main_agent.py          # 主 Agent 组装（每用户建图）
+│   │   ├── config.py              # 模型 / 沙箱 / 路径 / Mongo 配置
+│   │   ├── schema.py              # ProcurementContext 等
+│   │   ├── backends/              # OpenSandbox 适配层
+│   │   │   ├── custom_opensandbox.py   # deepagents 协议实现
+│   │   │   ├── sandbox_proxy.py        # 稳定句柄 + 热替换
+│   │   │   ├── sandbox_manager.py      # per-user 生命周期 + Mongo 注册表 + 预热
+│   │   │   └── sandbox_setup.py        # 建箱、venv、预装依赖、技能播种
+│   │   ├── middlewares/           # 8 个中间件
+│   │   ├── tools/                 # MCP 客户端、图表合并、技能分配、HITL、下载
+│   │   ├── subagents/             # YAML 配置 + 加载/解析器
+│   │   └── memory/                # AGENTS.md + 系统提示
+│   ├── mcp_server/                # FastMCP 服务（封装 Java ERP）
+│   ├── api_view/                  # FastAPI + SSE + 历史接口
+│   ├── skills/                    # 内置技能（按 scope 分目录）
+│   └── test/                      # 冒烟测试
+├── frontend/                      # Vue 3 + Vite
+├── start_web.py                   # 一键启动（MCP → 后端 → 前端）
+├── requirements.txt
+└── .env.example
+```
+
+---
+
+## 快速开始
+
+### 依赖的服务
+
+| 服务 | 端口 | 说明 |
+|---|---|---|
+| MongoDB | 27017 | 会话 checkpoint + 展示消息 |
+| OpenSandbox Server | 8080（示例 `localhost`） | 需 Docker；见下方"部署沙箱服务" |
+| Java ERP 后端 | 8080 | `src/mcp_server/server_config.py` 中配置 `JAVA_API_BASE_URL` |
+| MCP Server | 8000 | 项目自带，可由 `start_web.py` 拉起 |
+| 分析 MCP（图表） | 外部 https | `src/agent/tools/mcp_client.py` 中的 `analysis` URL |
+
+### 安装
 
 ```bash
-cd path/to/your/app
-pip install -e . "langgraph-cli[inmem]"
+git clone <repo>
+cd ERP_OPENCLAW
+
+python -m venv .venv            # 或 conda create -n erp-agent python=3.11
+# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
+
+pip install -r requirements.txt
+pip install -e .                # 以可编辑模式安装 agent 包
+cp .env.example .env            # 填入 LLM Key
 ```
 
-2. (Optional) Customize the code and project as needed. Create a `.env` file if you need to use secrets.
+`src/agent/config.py` 需要按环境修改：
+
+```python
+SANDBOX_CONFIG = ConnectionConfigSync(domain="http://<sandbox-host>:8080", ...)
+STORE = InMemoryStore()                     # 开发期；可换 MongoDBStore
+CHECKPOINTER = MongoDBSaver(...)            # 默认本地 Mongo
+```
+
+### 启动
 
 ```bash
-cp .env .env
+python start_web.py
 ```
 
-If you want to enable LangSmith tracing, add your LangSmith API key to the `.env` file.
+- 自动启动 MCP（8000 已被占用时复用）
+- 启动 FastAPI（8090）与 Vue 前端（3000）
+- 打开 http://localhost:3000 ，接口文档 http://localhost:8090/docs
 
-```text
-# .env
-LANGSMITH_API_KEY=lsv2...
+也可手动分别启动：
+
+```bash
+uvicorn api_view.web_main:app --host 0.0.0.0 --port 8090   # 需 PYTHONPATH=src
+python -m mcp_server.server_main
+cd frontend && npm install && npm run dev
 ```
 
-3. Start the LangGraph Server.
+### 部署沙箱服务（OpenSandbox）
 
-```shell
-langgraph dev
+沙箱服务是独立进程，需要 Docker：
+
+```bash
+pip install opensandbox-server
+opensandbox-server init-config /etc/opensandbox/config.toml --example docker-zh
+# [server] host = "0.0.0.0" / port = 8080
+OPENSANDBOX_INSECURE_SERVER=YES opensandbox-server --config /etc/opensandbox/config.toml
 ```
 
-For more information on getting started with LangGraph Server, [see here](https://langchain-ai.github.io/langgraph/tutorials/langgraph-platform/local-server/).
+---
 
-## How to customize
+## 关键设计
 
-1. **Define runtime context**: Modify the `Context` class in the `graph.py` file to expose the arguments you want to configure per assistant. For example, in a chatbot application you may want to define a dynamic system prompt or LLM to use. For more information on runtime context in LangGraph, [see here](https://langchain-ai.github.io/langgraph/agents/context/?h=context#static-runtime-context).
+### 1. 每用户沙箱的生命周期
 
-2. **Extend the graph**: The core logic of the application is defined in [graph.py](./src/agent/graph.py). You can modify this file to add new nodes, edges, or change the flow of information.
+`ensure_sandbox_for_user(user_id)` 按优先级取沙箱：
 
-## Development
+1. 内存缓存命中 → `echo ok` 健康检查
+2. 启动预热池里有 → 直接认领（异步补充下一个）
+3. MongoDB 有 `sandbox_id` → `connect` 重连
+4. 都没有 → `setup_sandbox` 新建（建 venv、装 pandas/numpy、播种技能）
 
-While iterating on your graph in LangGraph Studio, you can edit past state and rerun your app from previous states to debug specific nodes. Local changes will be automatically applied via hot reload.
+对外只暴露 `SandboxBackendProxy`。沙箱失效时 manager 新建并替换内部 backend，图中已持有的 proxy 引用不变——"总机号码不变，接线员换人"。
 
-Follow-up requests extend the same thread. You can create an entirely new thread, clearing previous history, using the `+` button in the top right.
+### 2. CompositeBackend 路由
 
-For more advanced features and examples, refer to the [LangGraph documentation](https://langchain-ai.github.io/langgraph/). These resources can help you adapt this template for your specific use case and build more sophisticated conversational agents.
+| 路径 | 后端 | 持久化 |
+|---|---|---|
+| `/memories/{user_id}/` | StoreBackend（namespace `("memories",)`） | 跨会话（InMemory 时为进程级） |
+| `/persisted-skills/` | StoreBackend（namespace `("skills",)`） | 跨会话 |
+| `/skills/`、`/analysis/`、`/data/`、`/AGENTS.md` | 沙箱（default） | 沙箱生命周期 |
 
-LangGraph Studio also integrates with [LangSmith](https://smith.langchain.com/) for more in-depth tracing and collaboration with teammates, allowing you to analyze and optimize your chatbot's performance.
+`memory_update` 中间件与路由使用同一组 namespace/key，保证"写进去 = 读得到"。
 
+### 3. 图表工具：26 → 1
+
+27 个图表 MCP 工具若全量暴露，工具 schema 约 **60,308 字符**（≈15k tokens）。合并为 `generate_visualization(chart_type, config)` 后仅 **3,722 字符**（≈930 tokens）。完整参数按需读取沙箱内 `/skills/procurement/chart_params.md`。
+
+### 4. 中间件栈（主 Agent 顺序）
+
+| 顺序 | 中间件 | 作用 |
+|---|---|---|
+| 1 | ToolError | 工具异常 → ToolMessage，避免整轮崩溃 |
+| 2 | SandboxHealth | 每轮 ping；失败则重建并热替换，补传 AGENTS.md |
+| 3 | ContextInjection | 注入 user_id / username / 偏好路径 |
+| 4 | SkillsSync | 本地技能 → 沙箱（每目录一次 glob 比对，支持重建后回填） |
+| 5 | UserSkillsRestore | StoreBackend → 沙箱（用户安装的技能） |
+| 6 | Summarization | 自动摘要 + `compact_conversation` 工具 |
+| 7 | MemoryUpdate | 从对话提取供应商/需求，写回 `/memories` |
+| 8 | CircuitBreaker | 连续沙箱基础设施错误 → 熔断，避免无效重试 |
+| 9/10 | Model/Tool CallLimit | 调用上限 |
+
+### 5. HITL 流程
+
+```
+用户：帮我下单 物料1×10 @100
+  → order 子 Agent 调 order_create
+  → interrupt（action_requests + review_configs）
+  → 前端弹出审批
+  → POST /api/chat/{thread}/resume {"decisions":[{"type":"approve"}]}
+  → 工具真正执行，返回订单号
+```
+
+`request_order_info` 走另一类中断（数据补充），由 `interrupt()` 触发。
+
+### 6. 子 Agent：同步 vs 异步
+
+当前使用**同步子 Agent**：实现简单、共享同一沙箱与记忆，适合"单轮内完成"的分析任务；代价是长任务会阻塞对话。异步子 Agent（远程 Agent Protocol Server）已在代码中留有配置位，但需要独立部署，暂未启用。
+
+---
+
+## 故障复盘（设计文档）
+
+这些是开发中真实发生并修复的问题，也是本项目最有价值的部分：
+
+### ① 分析报告偶发"生成失败"
+
+- **现象**：一次行情分析出现 85 次工具调用，最终回复"报告未生成"
+- **定位**：日志显示 35 次 `execute` 报 `Container is running but has no assigned IP`
+- **根因**：沙箱 TTL 为 10 分钟，长时间分析中途容器到期
+- **修复**：预装 pandas/numpy（原先依赖缺失导致额外重试）、熔断器识别基础设施错误、建议延长 TTL；单次分析从 7 分钟 / 85 次调用降到 **73 秒 / 15 次**
+
+### ② deepagents 0.7 协议变化
+
+- backend 工厂被移除（必须传实例）、`StoreBackend` 签名变化、文件操作改用高层 `ls/grep/glob`
+- 自研 `SandboxBackendProxy` 原先只代理旧方法，导致 `NotImplementedError`；已补齐 `ls/grep/glob/delete` 同步与异步版本
+
+### ③ 内部 LLM 输出泄漏进 SSE
+
+- `MemoryUpdate` 的提取调用继承了回调上下文，JSON 被当作 token 推给前端
+- 修复：内部调用显式 `callbacks=[]`；同时对 `SystemMessage` 做流过滤
+
+### ④ 依赖冲突
+
+- `langchain-mcp-adapters` 需要 `mcp 1.x`，`fastmcp 4.x` 的 server 需要 `mcp 2.x`
+- 方案：统一 `mcp 1.30 + fastmcp 2.14.7`，并清理残留的混合安装
+
+---
+
+## 测试
+
+```bash
+cd src
+python test/smoke_tools.py        # MCP 工具加载 / YAML 解析 / Store key 映射
+python test/check_mcp_simple.py   # MCP 服务连通性
+python test/test_all_tools.py     # ERP 工具端到端
+```
+
+---
+
+## 已知限制 / Roadmap
+
+- **记忆存储**：`STORE` 目前是 `InMemoryStore`，进程重启后 `/memories` 与用户技能会丢失；生产应切换 `MongoDBStore`
+- **鉴权**：user_id 来自 `X-User-Id` 请求头，未做登录鉴权；CORS 当前为 `*`
+- **沙箱 TTL**：默认 10 分钟，长任务需调整（`sandbox_setup.py`）
+- **部署**：暂无 Docker Compose；依赖内网沙箱与 Java 后端
+- **测试**：目前为冒烟级，尚未覆盖 HITL 恢复、沙箱重建等关键路径
+- **异步子 Agent**：代码留位，未部署
+
+---
+
+## License
+
+仅用于学习与演示。第三方依赖遵循各自许可证。
