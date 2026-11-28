@@ -1,16 +1,29 @@
 [project]
-name = "agent"
-version = "0.0.1"
-description = "Multi-agent ERP procurement assistant."
+name = "erp-openclaw"
+version = "0.1.0"
+description = "Multi-agent ERP procurement assistant built with DeepAgents, LangGraph and MCP"
 authors = [
-    { name = "ERP OpenClaw Contributors", email = "noreply@example.com" },
+    { name = "hujun20240914-commits" },
 ]
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "langgraph>=1.0.0",
-    "python-dotenv>=1.0.1",
+    "deepagents==0.7.28",
+    "langgraph==1.2.16",
+    "langchain-openai==1.7.2",
+    "langchain-mcp-adapters==0.3.2",
+    "langgraph-checkpoint-mongodb==0.5.1",
+    "fastmcp==2.14.7",
+    "mcp==1.30.0",
+    "fastapi==0.165.0",
+    "uvicorn==0.54.0",
+    "opensandbox==1.1.1",
+    "pymongo==4.20.0",
+    "httpx==0.28.1",
+    "python-dotenv==1.2.4",
+    "PyYAML==6.0.3",
+    "zai-sdk==0.2.3",
 ]
 
 
@@ -21,15 +34,12 @@ dev = ["mypy>=1.11.1", "ruff>=0.6.1"]
 requires = ["setuptools>=73.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["langgraph.templates.agent", "agent"]
-[tool.setuptools.package-dir]
-"langgraph.templates.agent" = "src/agent"
-"agent" = "src/agent"
-
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["agent*"]
 
 [tool.setuptools.package-data]
-"*" = ["py.typed"]
+agent = ["subagents/configs/*.yaml", "memory/*.md"]
 
 [tool.ruff]
 lint.select = [

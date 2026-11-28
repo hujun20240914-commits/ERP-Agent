@@ -10,26 +10,32 @@ MCP 工具客户端。
     all_tools, analyst_tools, order_tools, chart_tools = await load_mcp_tools()
 """
 
+import os
 from typing import List, Tuple
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-# MCP Server 连接配置
+# MCP Server 连接配置（地址通过环境变量覆盖）
+# - ERP_MCP_URL：项目自带的 MCP Server，默认本机 8000 端口
+# - ANALYSIS_MCP_URL：可选的图表/可视化 MCP Server；不配置则图表工具不可用
 MCP_SERVER_CONFIG = {
     "erp-api": {
-        "url": "http://127.0.0.1:8000/mcp",
-        "transport": "streamable_http",
-    },
-    "analysis": {
-        "url": "https://example.com/mcp",        #需要替换
+        "url": os.getenv("ERP_MCP_URL", "http://127.0.0.1:8000/mcp"),
         "transport": "streamable_http",
     },
 }
 
+_analysis_url = os.getenv("ANALYSIS_MCP_URL", "").strip()
+if _analysis_url:
+    MCP_SERVER_CONFIG["analysis"] = {
+        "url": _analysis_url,
+        "transport": "streamable_http",
+    }
+
 # 工具分组规则（前缀匹配）
 ANALYST_TOOL_PREFIXES = ("supplier_", "part_", "inventory_")
 ORDER_TOOL_PREFIXES = ("order_",)
-CHART_TOOL_PREFIXES = ("generate_",)  # 魔塔社区 MCP 可视化+工具（26 图表/地图/图表 + 1 spreadsheet）
+CHART_TOOL_PREFIXES = ("generate_",)  # 图表 MCP 的可视化工具（26 图表 + 1 表格）
 
 
 async def load_mcp_tools(
@@ -46,7 +52,7 @@ async def load_mcp_tools(
         - all_tools: 全部 MCP 工具列表（ERP + 图表）
         - analyst_tools: 供应商查询 + 零部件查询 + 库存预警工具
         - order_tools: 订单创建 + 订单更新 + 订单搜索工具
-        - chart_tools: 图表/地图/可视化生成工具（来自魔塔社区 MCP Server，27 种）
+        - chart_tools: 图表/地图/可视化生成工具（来自可选图表 MCP Server，27 种）
     """
     if server_config is None:
         server_config = MCP_SERVER_CONFIG
@@ -58,9 +64,13 @@ async def load_mcp_tools(
     erp_tools = await mcp_client.get_tools(server_name="erp-api")
     print(f"[INFO] 已从 ERP MCP Server 加载 {len(erp_tools)} 个工具")
 
-    # 从魔塔社区 MCP Server 获取图表工具
-    analysis_tools = await mcp_client.get_tools(server_name="analysis")
-    print(f"[INFO] 已从魔塔社区 MCP Server 加载 {len(analysis_tools)} 个工具（可视化+其他）")
+    # 从可选的图表 MCP Server 获取可视化工具
+    analysis_tools = []
+    if "analysis" in server_config:
+        analysis_tools = await mcp_client.get_tools(server_name="analysis")
+        print(f"[INFO] 已从图表 MCP Server 加载 {len(analysis_tools)} 个工具（可视化+其他）")
+    else:
+        print("[INFO] 未配置 ANALYSIS_MCP_URL，跳过图表 MCP Server")
 
     # 合并全部工具
     all_tools = list(erp_tools) + list(analysis_tools)

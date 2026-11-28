@@ -16,6 +16,7 @@ async def mcp_lifespan(server: FastMCP):
     Args:
         server: FastMCP 实例（由框架自动传入）
     """
+    #这个客户端内部维护一个可复用的 TCP 连接池。接口本身没有被"放进池子"，放进去的是"已经和 Java 服务器建立好的连接"。
     # 启动时创建 HTTP 客户端（连接池）
     http_client = httpx.AsyncClient(
         base_url=JAVA_API_BASE_URL,

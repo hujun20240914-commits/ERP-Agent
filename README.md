@@ -11,7 +11,7 @@
 | 能力 | 说明 |
 |---|---|
 | 多 Agent 编排 | 主 Agent 委派 `procurement-analyst`（比价/行情/报告）与 `procurement-order`（下单/改单/查单） |
-| 工具接入 | 自建 MCP Server 封装 Java ERP 接口（8 个工具）；26 个图表工具合并为 1 个 `generate_visualization`；`web_search` 兜底 |
+| 工具接入 | 自建 MCP Server 封装 Java ERP 接口（8 个工具）；26 个图表 + 1 个表格工具合并为 1 个 `generate_visualization`；`web_search` 兜底 |
 | 用户级沙箱 | 每个用户一个 OpenSandbox：预热、Mongo 注册表、断线重连、健康检查、代理热替换 |
 | 记忆与技能 | `/memories`、`/persisted-skills` 路由到 StoreBackend；`/skills` 落在沙箱；本地技能增量同步、用户技能每轮恢复 |
 | **技能自进化** | Agent 可按 URL 下载技能、按需求**现场生成技能**，沙箱内自测后分配给**自身或子 Agent**，并持久化到 Store；`assign_skill` 带人工审批 |
@@ -85,11 +85,13 @@ ERP_OPENCLAW/
 
 | 服务 | 端口 | 说明 |
 |---|---|---|
-| MongoDB | 27017 | 会话 checkpoint + 展示消息 |
-| OpenSandbox Server | 8080（示例 `localhost`） | 需 Docker；见下方"部署沙箱服务" |
-| Java ERP 后端 | 8080 | `src/mcp_server/server_config.py` 中配置 `JAVA_API_BASE_URL` |
+| MongoDB | 27017 | 会话 checkpoint + 展示消息；可用 `MONGODB_URI` 覆盖 |
+| OpenSandbox Server | 8080 | 需 Docker；地址用 `SANDBOX_DOMAIN` 配置；见下方"部署沙箱服务" |
+| Java ERP 后端 | 8080 | **仓库不包含**，需自行提供；地址用 `JAVA_API_BASE_URL` 配置 |
 | MCP Server | 8000 | 项目自带，可由 `start_web.py` 拉起 |
-| 分析 MCP（图表） | 外部 https | `src/agent/tools/mcp_client.py` 中的 `analysis` URL |
+| 图表 MCP（可选） | 外部 https | 通过 `ANALYSIS_MCP_URL` 配置；不配置则图表工具不可用 |
+
+> 说明：Java ERP 后端与外部图表 MCP 不随仓库提供。没有它们时，对话、沙箱、技能与 HITL 流程仍可运行，只是业务/图表工具调用会返回错误。
 
 ### 安装
 
@@ -102,16 +104,20 @@ python -m venv .venv            # 或 conda create -n erp-agent python=3.11
 
 pip install -r requirements.txt
 pip install -e .                # 以可编辑模式安装 agent 包
-cp .env.example .env            # 填入 LLM Key
+cp .env.example .env            # 填入 LLM Key 与服务地址
 ```
 
-`src/agent/config.py` 需要按环境修改：
+服务地址统一从 `.env` 读取（均有本地默认值）：
 
-```python
-SANDBOX_CONFIG = ConnectionConfigSync(domain="http://<sandbox-host>:8080", ...)
-STORE = InMemoryStore()                     # 开发期；可换 MongoDBStore
-CHECKPOINTER = MongoDBSaver(...)            # 默认本地 Mongo
-```
+| 环境变量 | 默认值 | 用途 |
+|---|---|---|
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017` | 会话 checkpoint / 展示消息 |
+| `SANDBOX_DOMAIN` | `http://localhost:8080` | OpenSandbox Server 地址 |
+| `JAVA_API_BASE_URL` | `http://localhost:8080/api` | Java ERP 接口地址 |
+| `ERP_MCP_URL` | `http://127.0.0.1:8000/mcp` | 项目自带 MCP Server |
+| `ANALYSIS_MCP_URL` | 空 | 可选图表 MCP；为空时图表工具不可用 |
+
+`STORE` 仍为开发期的 `InMemoryStore`，生产环境可替换为持久化 Store 实现。
 
 ### 启动
 
@@ -169,7 +175,7 @@ OPENSANDBOX_INSECURE_SERVER=YES opensandbox-server --config /etc/opensandbox/con
 
 ### 3. 图表工具：26 → 1
 
-27 个图表 MCP 工具若全量暴露，工具 schema 约 **60,308 字符**（≈15k tokens）。合并为 `generate_visualization(chart_type, config)` 后仅 **3,722 字符**（≈930 tokens）。完整参数按需读取沙箱内 `/skills/procurement/chart_params.md`。
+27 个图表/表格 MCP 工具若全量暴露，工具 schema 约 **60,308 字符**（≈15k tokens）。合并为 `generate_visualization(chart_type, config)` 后仅 **3,722 字符**（≈930 tokens）。完整参数按需读取沙箱内 `/skills/procurement/chart_params.md`。
 
 ### 4. 中间件栈（主 Agent 顺序）
 
@@ -269,4 +275,4 @@ python test/test_all_tools.py     # ERP 工具端到端
 
 ## License
 
-仅用于学习与演示。第三方依赖遵循各自许可证。
+本项目采用 [MIT License](LICENSE)。第三方依赖遵循各自许可证。

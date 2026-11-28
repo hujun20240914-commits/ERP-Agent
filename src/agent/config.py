@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -60,7 +61,7 @@ FALLBACK_MODEL = init_chat_model(
 # ---------- 沙箱配置 ----------
 # OpenSandbox 沙箱配置连接
 SANDBOX_CONFIG = ConnectionConfigSync(
-    domain="http://localhost:8080",
+    domain=os.getenv("SANDBOX_DOMAIN", "http://localhost:8080"),
     use_server_proxy=True,
     request_timeout=timedelta(seconds=60),
     transport=httpx.HTTPTransport(limits=httpx.Limits(max_connections=20)),
@@ -68,7 +69,6 @@ SANDBOX_CONFIG = ConnectionConfigSync(
 
 # ---------- 路径常量 ----------
 EXAMPLE_DIR = Path(__file__).parent.parent
-print(f'当前代码执行的工作目录为：{EXAMPLE_DIR}')
 # 沙箱内技能根路径
 SANDBOX_SKILLS_ROOT = "/skills"
 # 沙箱内记忆根路径（用户私有记忆存放处）
@@ -109,7 +109,7 @@ SCOPE_MAP = {
 # InMemoryStore: 开发阶段使用。生产环境替换为 持久 Store。
 STORE = InMemoryStore()
 
-MONGODB_URI = "mongodb://127.0.0.1:27017"   # 本地，无鉴权
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017")   # 默认本地，无鉴权
 MONGODB_DB_NAME = "langchain_db"
 MONGODB_CHECKPOINT_COLLECTION = "checkpoints"
 

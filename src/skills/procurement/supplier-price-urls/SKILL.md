@@ -45,7 +45,7 @@ ERP 返回: part_name="火花塞", supplier="博世配件"
 → 命中: part_name 包含 "火花塞" + supplier 包含 "博世"
   → "【博世BOSCH原装】摩托车火花塞 FR7DC+ 铂金火花塞 高性能"
     supplier="博世配件旗舰店"
-    url="http://example.com/spark-plug-bosch.html"
+    url="https://example.com/spark-plug-bosch.html"
 → 传给 web-content-fetcher 爬取该 URL → 获取价格+型号+品牌+材质+单位
 ```
 
