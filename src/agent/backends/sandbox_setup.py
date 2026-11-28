@@ -5,10 +5,13 @@ OpenSandbox 沙箱的初始化与文件播种模块。
 职责:
 1. 获取或创建 OpenSandbox 沙箱，包装为 OpenSandboxBackend。
 2. 播种技能文件（技能包 SKILL.md）。
+3. 初始化沙箱级 Python venv 并预装依赖。
 
-注意：AGENTS.md 已迁移到 StoreBackend（全局共享），不经过沙箱。
-用户长期记忆（/memories/）由 CompositeBackend 路由到 StoreBackend 持久化。
-运行时的增量技能同步由 SkillsSyncMiddleware 负责。
+说明:
+- AGENTS.md 存放在沙箱：由 main_agent 建图时上传，沙箱重建后由
+  SandboxHealthMiddleware 重新上传；本模块不负责它。
+- 用户长期记忆（/memories/）由 CompositeBackend 路由到 StoreBackend 持久化。
+- 运行时的增量技能同步由 SkillsSyncMiddleware 负责。
 """
 from datetime import timedelta
 from pathlib import Path
@@ -70,7 +73,7 @@ def setup_sandbox(config, sandbox_id=None, image=None) -> OpenSandboxBackend:
     # 预创建 skills 需要的目录，避免 Agent 运行时遇到 FileNotFoundError
     _ensure_dirs(backend)
 
-    # 播种基础文件（AGENTS.md、Skills）
+    # 播种技能文件（AGENTS.md 由 main_agent / SandboxHealthMiddleware 负责）
     _seed_files(backend)
 
     # 创建 Python venv + 预装第三方依赖
@@ -140,8 +143,9 @@ def _seed_files(backend: OpenSandboxBackend) -> None:
     """
     将本地技能文件上传到沙箱。
 
-    AGENTS.md 已迁移到 StoreBackend（全局共享，不经过沙箱）。
-    仅上传在沙箱中尚不存在的文件，避免覆盖已更新的内容。
+    仅播种技能；AGENTS.md 仍存放在沙箱，由 main_agent 建图时上传、
+    沙箱重建后由 SandboxHealthMiddleware 重新上传。
+    仅上传内容有差异的文件，避免覆盖已更新的内容。
     """
     file_mapping: List[Tuple[Path, str]] = []
 

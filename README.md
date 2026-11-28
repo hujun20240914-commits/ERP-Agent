@@ -224,7 +224,7 @@ OPENSANDBOX_INSECURE_SERVER=YES opensandbox-server --config /etc/opensandbox/con
 
 - **现象**：一次行情分析出现 85 次工具调用，最终回复"报告未生成"
 - **定位**：日志显示 35 次 `execute` 报 `Container is running but has no assigned IP`
-- **根因**：沙箱 TTL 为 10 分钟，长时间分析中途容器到期
+- **根因**：沙箱 TTL 当时为 10 分钟（现已调整为 20 分钟），长时间分析中途容器到期
 - **修复**：预装 pandas/numpy（原先依赖缺失导致额外重试）、熔断器识别基础设施错误、建议延长 TTL；单次分析从 7 分钟 / 85 次调用降到 **73 秒 / 15 次**
 
 ### ② deepagents 0.7 协议变化
@@ -259,7 +259,7 @@ python test/test_all_tools.py     # ERP 工具端到端
 
 - **记忆存储**：`STORE` 目前是 `InMemoryStore`，进程重启后 `/memories` 与自进化技能会丢失；生产应切换 `MongoDBStore`
 - **鉴权**：user_id 来自 `X-User-Id` 请求头，未做登录鉴权；CORS 当前为 `*`
-- **沙箱 TTL**：默认 10 分钟，长任务需调整（`sandbox_setup.py`）
+- **沙箱 TTL**：默认 20 分钟，超长任务需继续调大（`sandbox_setup.py`）
 - **部署**：暂无 Docker Compose；依赖内网沙箱与 Java 后端
 - **测试**：目前为冒烟级，尚未覆盖 HITL 恢复、沙箱重建等关键路径
 - **异步子 Agent**：代码留位，未部署
