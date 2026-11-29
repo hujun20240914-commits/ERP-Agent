@@ -28,6 +28,11 @@ temp/
 *.log
 erp_agent.log
 
+# Java ERP (erp-java)
+erp-java/target/
+erp-java/logs/
+erp-java/*.log
+
 # Local scratch dirs
 .audit-front-tmp/
 .audit-frontend-build/

@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>摩托车零部件采购管理系统</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --bg: #f5f7fb;
+      --side: #1f2937;
+      --side-hover: #374151;
+      --accent: #2563eb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --card: #ffffff;
+    }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app { display: flex; min-height: 100vh; }
+
+    /* ---------- 侧边栏 ---------- */
+    .sidebar {
+      width: 220px;
+      flex: 0 0 220px;
+      background: var(--side);
+      color: #e5e7eb;
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand {
+      padding: 20px 18px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: .5px;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      display: flex; align-items: center; gap: 8px;
+    }
+    nav { padding: 10px 8px; flex: 1; overflow: auto; }
+    nav button {
+      display: flex; align-items: center; gap: 10px;
+      width: 100%; padding: 10px 12px; margin-bottom: 4px;
+      background: none; border: 0; border-radius: 8px;
+      color: #d1d5db; font-size: 14px; text-align: left; cursor: pointer;
+      font-family: inherit;
+    }
+    nav button:hover { background: var(--side-hover); color: #fff; }
+    nav button.active { background: var(--accent); color: #fff; }
+    .side-foot {
+      padding: 14px 18px;
+      font-size: 12px;
+      border-top: 1px solid rgba(255,255,255,.08);
+    }
+    .side-foot a { color: #9ca3af; text-decoration: none; }
+    .side-foot a:hover { color: #fff; text-decoration: underline; }
+
+    /* ---------- 主区 ---------- */
+    main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      display: flex; align-items: center; gap: 16px;
+      padding: 18px 28px;
+      background: var(--card);
+      border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 5;
+    }
+    .topbar h1 { font-size: 18px; margin: 0; font-weight: 600; }
+    .topbar .spacer { flex: 1; }
+    .topbar .hint { font-size: 12px; color: var(--muted); }
+    button.btn {
+      font-family: inherit; font-size: 13px;
+      padding: 7px 14px; border-radius: 8px;
+      border: 1px solid var(--line); background: #fff; color: var(--text);
+      cursor: pointer;
+    }
+    button.btn:hover { border-color: #c7cdd6; background: #f9fafb; }
+    button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.btn.primary:hover { background: #1d4ed8; }
+    button.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    .content { padding: 24px 28px 40px; }
+
+    /* ---------- 卡片 ---------- */
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .card .label { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+    .card .value { font-size: 28px; font-weight: 650; letter-spacing: -.5px; }
+    .card .value.small { font-size: 22px; }
+    .card .sub { margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+    /* ---------- 表格 ---------- */
+    .panel {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      overflow: hidden;
+    }
+    .panel-head {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 18px; border-bottom: 1px solid var(--line);
+    }
+    .panel-head .title { font-size: 14px; font-weight: 600; }
+    .panel-head input {
+      margin-left: auto; width: 220px; max-width: 40vw;
+      padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px;
+      font-size: 13px; font-family: inherit; outline: none;
+    }
+    .panel-head input:focus { border-color: var(--accent); }
+    .table-wrap { overflow: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td { padding: 11px 14px; text-align: left; white-space: nowrap; }
+    thead th {
+      background: #f9fafb; color: var(--muted); font-weight: 600;
+      border-bottom: 1px solid var(--line); position: sticky; top: 0;
+    }
+    tbody tr { border-bottom: 1px solid #f1f3f6; }
+    tbody tr:hover { background: #f9fbff; }
+    tbody tr:last-child { border-bottom: 0; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .pager {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 18px; border-top: 1px solid var(--line);
+      font-size: 13px; color: var(--muted);
+    }
+    .pager .spacer { flex: 1; }
+    .pager select {
+      padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px;
+      font-family: inherit; font-size: 13px; background: #fff;
+    }
+
+    .state { padding: 56px 20px; text-align: center; color: var(--muted); font-size: 14px; }
+    .state.error { color: #b91c1c; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 12px; background: #eef2ff; color: #3730a3;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">🏍️ <span>零部件采购系统</span></div>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <a href="/swagger-ui/index.html" target="_blank" rel="noopener">API 文档 (Swagger)</a>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <h1 id="pageTitle">概览</h1>
+      <span class="hint" id="pageHint"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="refreshBtn">刷新</button>
+    </div>
+    <div class="content" id="view"></div>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var MODULES = [
+    { key: "dashboard", title: "概览",   icon: "📊" },
+    { key: "suppliers", title: "供应商", icon: "🏭", api: "/api/suppliers/page" },
+    { key: "parts",     title: "零部件", icon: "🔩", api: "/api/parts/page" },
+    { key: "orders",    title: "采购订单", icon: "📦", api: "/api/orders/page" },
+    { key: "inventory", title: "库存",   icon: "🏷️", api: "/api/inventory/page" },
+    { key: "customers", title: "客户",   icon: "👥", api: "/api/customers/page" },
+    { key: "logistics", title: "物流",   icon: "🚚", api: "/api/logistics/page" }
+  ];
+
+  var LABELS = {
+    id: "ID", supplierCode: "编码", partCode: "编码", customerCode: "编码", orderNo: "订单号",
+    trackingNo: "运单号", name: "名称", contactPerson: "联系人", phone: "电话", email: "邮箱",
+    address: "地址", creditRating: "信用等级", status: "状态", cooperationStatus: "合作状态",
+    category: "分类", unit: "单位", brand: "品牌", specification: "规格", model: "型号",
+    purchasePrice: "采购价", salePrice: "销售价", retailPrice: "零售价", price: "价格",
+    stockQuantity: "库存数量", minStock: "安全库存", maxStock: "最大库存", location: "库位",
+    supplierId: "供应商ID", partId: "零件ID", orderId: "订单ID", customerId: "客户ID",
+    orderDate: "下单日期", expectedDate: "预计到货", arrivalDate: "到货日期",
+    totalAmount: "总金额", totalQuantity: "总数量", quantity: "数量", unitPrice: "单价", amount: "金额",
+    orderStatus: "订单状态", paymentStatus: "付款状态", createdBy: "创建人",
+    customerType: "客户类型", discountRate: "折扣率", level: "等级",
+    carrier: "承运商", shippingAddress: "收货地址", shipDate: "发货日期",
+    estimatedArrival: "预计到达", actualArrival: "实际到达", logisticsStatus: "物流状态",
+    createTime: "创建时间", updateTime: "更新时间", deleted: "逻辑删除"
+  };
+
+  var HIDE = { deleted: true };
+
+  var state = { key: "dashboard", current: 1, size: 10, filter: "" };
+
+  var navEl = document.getElementById("nav");
+  var viewEl = document.getElementById("view");
+  var titleEl = document.getElementById("pageTitle");
+  var hintEl = document.getElementById("pageHint");
+  var refreshBtn = document.getElementById("refreshBtn");
+
+  /* ---------------- 工具 ---------------- */
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function request(url) {
+    return fetch(url, { headers: { Accept: "application/json" } }).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status + " " + res.statusText);
+      return res.json();
+    }).then(function (body) {
+      if (!body || body.code !== 200) {
+        throw new Error((body && body.message) || "接口返回异常");
+      }
+      return body.data;
+    });
+  }
+
+  function isMoney(k) { return /Amount|Price|rate|Amount|discount/i.test(k); }
+
+  function cellText(key, value) {
+    if (value === null || value === undefined || value === "") return "-";
+    if (typeof value === "boolean") return value ? "是" : "否";
+    if (typeof value === "number" && isMoney(key)) {
+      return "¥" + value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    if (typeof value === "number") return value.toLocaleString("zh-CN");
+    if (typeof value === "object") return JSON.stringify(value);
+    return String(value);
+  }
+
+  /* ---------------- 导航 ---------------- */
+  function renderNav() {
+    navEl.innerHTML = "";
+    MODULES.forEach(function (m) {
+      var b = el("button", state.key === m.key ? "active" : "", null);
+      b.innerHTML = '<span>' + m.icon + "</span><span>" + m.title + "</span>";
+      b.addEventListener("click", function () {
+        if (state.key === m.key) return;
+        state.key = m.key;
+        state.current = 1;
+        state.filter = "";
+        renderNav();
+        render();
+      });
+      navEl.appendChild(b);
+    });
+  }
+
+  /* ---------------- 概览 ---------------- */
+  function renderDashboard() {
+    titleEl.textContent = "概览";
+    hintEl.textContent = "实时统计";
+    viewEl.innerHTML = '<div class="state">加载中…</div>';
+
+    request("/api/statistics/dashboard").then(function (d) {
+      var cards = [
+        { label: "供应商", value: d.supplierCount, unit: "家" },
+        { label: "零部件", value: d.partCount, unit: "种" },
+        { label: "客户", value: d.customerCount, unit: "个" },
+        { label: "库存记录", value: d.inventoryCount, unit: "条" },
+        { label: "系统用户", value: d.userCount, unit: "人" }
+      ];
+
+      var wrap = el("div");
+      var grid = el("div", "cards");
+      cards.forEach(function (c) {
+        var card = el("div", "card");
+        card.appendChild(el("div", "label", c.label));
+        var v = el("div", "value");
+        v.textContent = (c.value === null || c.value === undefined ? 0 : c.value) + " ";
+        var u = el("span");
+        u.style.fontSize = "13px";
+        u.style.color = "#6b7280";
+        u.style.fontWeight = "500";
+        u.textContent = c.unit;
+        v.appendChild(u);
+        card.appendChild(v);
+        grid.appendChild(card);
+      });
+      wrap.appendChild(grid);
+
+      var mp = d.monthPurchase || {};
+      var grid2 = el("div", "cards");
+      grid2.style.marginTop = "16px";
+      [
+        { label: "本月订单数", value: mp.orderCount || 0, unit: "单" },
+        { label: "本月采购金额", value: "¥" + Number(mp.totalAmount || 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "" },
+        { label: "本月已完成", value: mp.completedCount || 0, unit: "单" }
+      ].forEach(function (c) {
+        var card = el("div", "card");
+        card.appendChild(el("div", "label", c.label));
+        var v = el("div", "value small");
+        v.textContent = c.value + (c.unit ? " " + c.unit : "");
+        card.appendChild(v);
+        grid2.appendChild(card);
+      });
+      wrap.appendChild(grid2);
+      viewEl.innerHTML = "";
+      viewEl.appendChild(wrap);
+    }).catch(showError);
+  }
+
+  /* ---------------- 列表 ---------------- */
+  function renderList(mod) {
+    titleEl.textContent = mod.title;
+    hintEl.textContent = "";
+    viewEl.innerHTML = '<div class="state">加载中…</div>';
+
+    var url = mod.api + "?current=" + state.current + "&size=" + state.size;
+    request(url).then(function (page) {
+      viewEl.innerHTML = "";
+
+      var panel = el("div", "panel");
+      var head = el("div", "panel-head");
+      head.appendChild(el("div", "title", mod.title + "列表"));
+      var totalBadge = el("span", "badge");
+      totalBadge.id = "totalBadge";
+      totalBadge.textContent = "共 " + (page.total || 0) + " 条";
+      head.appendChild(totalBadge);
+
+      var input = document.createElement("input");
+      input.type = "search";
+      input.placeholder = "在当前页筛选…";
+      input.value = state.filter;
+      input.addEventListener("input", function () {
+        state.filter = input.value.trim().toLowerCase();
+        paintRows();
+      });
+      head.appendChild(input);
+      panel.appendChild(head);
+
+      var wrap = el("div", "table-wrap");
+      var table = el("table");
+      panel.appendChild(wrap);
+      wrap.appendChild(table);
+
+      var pager = el("div", "pager");
+      panel.appendChild(pager);
+
+      viewEl.appendChild(panel);
+
+      var rows = page.records || [];
+      var columns = [];
+      if (rows.length) {
+        Object.keys(rows[0]).forEach(function (k) { if (!HIDE[k]) columns.push(k); });
+      }
+
+      function paintRows() {
+        table.innerHTML = "";
+        var thead = el("thead");
+        var trh = el("tr");
+        columns.forEach(function (c) {
+          trh.appendChild(el("th", null, LABELS[c] || c));
+        });
+        thead.appendChild(trh);
+        table.appendChild(thead);
+
+        var tbody = el("tbody");
+        var visible = rows.filter(function (r) {
+          if (!state.filter) return true;
+          return columns.some(function (c) {
+            return String(r[c] === null || r[c] === undefined ? "" : r[c]).toLowerCase().indexOf(state.filter) >= 0;
+          });
+        });
+
+        if (!visible.length) {
+          var tr = el("tr");
+          var td = el("td", "state", rows.length ? "当前页没有匹配的记录" : "暂无数据");
+          td.colSpan = columns.length || 1;
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+        } else {
+          visible.forEach(function (r) {
+            var tr = el("tr");
+            columns.forEach(function (c) {
+              var v = r[c];
+              var td = el("td", typeof v === "number" ? "num" : null, cellText(c, v));
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+        }
+        table.appendChild(tbody);
+      }
+
+      paintRows();
+
+      // 分页条
+      function paintPager() {
+        pager.innerHTML = "";
+        var total = page.total || 0;
+        var pages = page.pages || (total ? Math.ceil(total / state.size) : 0);
+        var info = el("span", null, "第 " + (page.current || state.current) + " / " + (pages || 1) + " 页，共 " + total + " 条");
+        pager.appendChild(info);
+
+        pager.appendChild(el("span", "spacer"));
+
+        var sizeSel = document.createElement("select");
+        [10, 20, 50, 100].forEach(function (n) {
+          var o = document.createElement("option");
+          o.value = n; o.textContent = n + " 条/页";
+          if (n === state.size) o.selected = true;
+          sizeSel.appendChild(o);
+        });
+        sizeSel.addEventListener("change", function () {
+          state.size = Number(sizeSel.value);
+          state.current = 1;
+          render();
+        });
+        pager.appendChild(sizeSel);
+
+        var prev = el("button", "btn", "上一页");
+        prev.disabled = state.current <= 1;
+        prev.addEventListener("click", function () { state.current -= 1; render(); });
+        pager.appendChild(prev);
+
+        var next = el("button", "btn", "下一页");
+        next.disabled = !pages || state.current >= pages;
+        next.addEventListener("click", function () { state.current += 1; render(); });
+        pager.appendChild(next);
+      }
+      paintPager();
+    }).catch(showError);
+  }
+
+  function showError(err) {
+    viewEl.innerHTML = "";
+    var box = el("div", "state error");
+    box.textContent = "加载失败：" + err.message + "\n请确认后端已启动（http://localhost:8080），并检查浏览器控制台是否有跨域/网络错误。";
+    box.style.whiteSpace = "pre-line";
+    viewEl.appendChild(box);
+  }
+
+  /* ---------------- 入口 ---------------- */
+  function render() {
+    var mod = MODULES.filter(function (m) { return m.key === state.key; })[0];
+    if (!mod) return;
+    if (mod.key === "dashboard") renderDashboard();
+    else renderList(mod);
+  }
+
+  refreshBtn.addEventListener("click", render);
+  renderNav();
+  render();
+})();
+</script>
+</body>
+</html>
