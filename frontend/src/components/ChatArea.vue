@@ -4,25 +4,25 @@
     <div class="message-list" ref="messageListRef">
       <!-- 空状态 -->
       <div v-if="displayMessages.length === 0" class="empty-state">
-        <div class="empty-icon"><img src="/logo.svg" alt="logo" /></div>
+        <div class="empty-icon"><img src="/logo.svg" alt="ERP OpenClaw" /></div>
         <h2>基于 DeepAgents 的 ERP 采购智能助手</h2>
-        <p>我是你的 AI 助手，可以帮助你完成各种任务</p>
+        <p>我可以帮你分析供应商比价、查询采购订单、生成采购报告</p>
         <div class="feature-list">
           <div class="feature-item">
             <span class="feature-icon">📊</span>
-            <span>数据分析和图表生成</span>
+            <span>供应商比价与行情分析</span>
           </div>
           <div class="feature-item">
-            <span class="feature-icon">🔍</span>
-            <span>网络搜索和信息查询</span>
+            <span class="feature-icon">🧾</span>
+            <span>采购订单创建与审批</span>
           </div>
           <div class="feature-item">
-            <span class="feature-icon">💻</span>
-            <span>代码编写和调试</span>
+            <span class="feature-icon">📦</span>
+            <span>库存预警与零部件检索</span>
           </div>
           <div class="feature-item">
-            <span class="feature-icon">📝</span>
-            <span>文档处理和写作</span>
+            <span class="feature-icon">📈</span>
+            <span>采购报告与可视化图表</span>
           </div>
         </div>
       </div>
@@ -171,8 +171,8 @@ function scrollToBottom() {
 }
 
 .empty-icon img {
-  width: 240px;
-  height: 240px;
+  width: 120px;
+  height: 120px;
 }
 
 @keyframes float {

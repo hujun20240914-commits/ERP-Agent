@@ -51,7 +51,7 @@ import { getSessions, getMessages, deleteSession } from './api/history.js'
 import { getAsyncTaskStatus } from './api/asyncTasks.js'
 
 /**
- * DeepAgent 聊天应用主组件
+ * ERP 采购智能助手聊天主组件
  *
  * 消息流按时间顺序混合展示：
  *   [user] → [assistant 文本] → [tool 调用] → [assistant 文本] → ...
