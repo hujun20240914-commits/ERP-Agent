@@ -22,7 +22,7 @@ MAIN_MODEL = ChatOpenAI(
     temperature=1.1,
     openai_api_key=DEEPSEEK_API_KEY,
     openai_api_base=DEEPSEEK_BASE_URL,
-    max_tokens=2560000,
+    max_tokens=8192,  # 按模型服务商允许的输出上限调整
     model_kwargs={
         "extra_body": {
             "thinking": {"type": "disabled"}
@@ -35,7 +35,7 @@ SUMMARY_MODEL = ChatOpenAI(
     temperature=0.3,
     openai_api_key=DEEPSEEK_API_KEY,
     openai_api_base=DEEPSEEK_BASE_URL,
-    max_tokens=2560000,
+    max_tokens=8192,  # 按模型服务商允许的输出上限调整
     model_kwargs={
         "extra_body": {
             "thinking": {"type": "disabled"}
