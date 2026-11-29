@@ -1,5 +1,5 @@
 [project]
-name = "erp-openclaw"
+name = "erp-agent"
 version = "0.1.0"
 description = "Multi-agent ERP procurement assistant built with DeepAgents, LangGraph and MCP"
 authors = [

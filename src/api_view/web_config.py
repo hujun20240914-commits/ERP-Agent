@@ -25,7 +25,7 @@ MONGODB_CHECKPOINT_COLLECTION = "checkpoints"
 # 服务配置
 # ============================================================
 # API 服务标题
-API_TITLE = "ERP OpenClaw API"
+API_TITLE = "ERP Agent API"
 # API 版本
 API_VERSION = "1.0.0"
 # API 描述

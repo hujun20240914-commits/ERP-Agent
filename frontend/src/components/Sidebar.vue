@@ -3,8 +3,8 @@
     <!-- 侧边栏头部 -->
     <div class="sidebar-header">
       <div class="logo">
-        <img class="logo-icon" src="/logo.svg" alt="ERP OpenClaw" />
-        <span class="logo-text">ERP OpenClaw</span>
+        <img class="logo-icon" src="/logo.svg" alt="ERP Agent" />
+        <span class="logo-text">ERP Agent</span>
       </div>
       <button class="new-chat-btn" @click="$emit('new-chat')">
         <span class="icon">+</span>

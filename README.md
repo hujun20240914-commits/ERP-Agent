@@ -1,8 +1,8 @@
-# ERP 采购智能助手
+# ERP Agent · 采购智能助手
 
-基于 **DeepAgents** 的多 Agent 采购助手：主 Agent 负责协调，两个子 Agent 分别处理**采购分析**与**订单操作**；每个用户拥有独立的 **OpenSandbox** 沙箱；支持流式对话、人工审批（HITL）、MongoDB 会话持久化与技能热同步。
+基于 **DeepAgents** 的多 Agent 采购助手：主 Agent 负责协调，两个子 Agent 分别处理**采购分析**与**订单操作**；每个用户拥有独立的 **OpenSandbox** 沙箱；支持流式对话、人工审批（HITL）、MongoDB 会话持久化与技能热同步。仓库同时收录配套的 Spring Boot 版摩托车零部件采购系统（`erp-java/`），clone 后即可本地联调。
 
-> 技术栈：DeepAgents 0.7 · LangGraph 1.x · FastAPI · Vue 3 · MongoDB · MCP (FastMCP) · OpenSandbox
+> 技术栈：DeepAgents 0.7 · LangGraph 1.x · FastAPI · Vue 3 · MongoDB · MCP (FastMCP) · OpenSandbox · Spring Boot 3
 
 ---
 
@@ -63,7 +63,7 @@ flowchart LR
 ## 目录结构
 
 ```
-ERP_OPENCLAW/
+ERP-Agent/
 ├── src/
 │   ├── agent/
 │   │   ├── main_agent.py          # 主 Agent 组装（每用户建图）
@@ -83,6 +83,7 @@ ERP_OPENCLAW/
 │   ├── skills/                    # 内置技能（按 scope 分目录）
 │   └── test/                      # 冒烟测试
 ├── frontend/                      # Vue 3 + Vite
+├── erp-java/                      # 配套 Spring Boot ERP（含模拟数据；原项目经授权收录）
 ├── start_web.py                   # 一键启动（MCP → 后端 → 前端）
 ├── requirements.txt
 └── .env.example
@@ -100,17 +101,20 @@ ERP_OPENCLAW/
 | Node.js | 18+ | 运行 Vue 前端（Vite 5） |
 | MongoDB | 5+ | 会话 checkpoint 与展示消息 |
 | Docker | 已运行 | OpenSandbox Server 依赖 Docker |
+| JDK | 17 | 运行 `erp-java/` |
+| Maven | 3.6+ | 构建 `erp-java/` |
+| MySQL | 8.0+ | `erp-java/` 数据库 |
 | DeepSeek API Key | 必填 | 主模型 |
 | 智谱 API Key | 可选 | 备用模型；不配置则跳过 |
-| Java ERP 后端 | 可选 | 仓库不包含；缺失时业务工具调用会返回错误 |
+| Java ERP 后端 | 已包含 | `erp-java/`；不启动时业务工具调用会返回错误 |
 
 > **重要**：OpenSandbox 是聊天所必需的（每个用户一个沙箱用于执行技能与代码）。没有它，服务和页面仍能启动，但发送第一条消息会失败。
 
 ### 1. 安装
 
 ```bash
-git clone https://github.com/hujun20240914-commits/ERP_OPENCLAW.git
-cd ERP_OPENCLAW
+git clone https://github.com/hujun20240914-commits/ERP-Agent.git
+cd ERP-Agent
 
 python -m venv .venv
 # Windows
@@ -157,7 +161,26 @@ docker run -d --name erp-mongo -p 27017:27017 mongo:7
 
 已有 MongoDB 可跳过这一步，确保 `MONGODB_URI` 指向它即可。
 
-### 4. 启动 OpenSandbox Server
+### 4. 启动 Java ERP（配套后端）
+
+ERP 源码在 `erp-java/`，要求 JDK 17、Maven 3.6+、MySQL 8。先创建数据库并设置密码：
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS motorparts_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+# Linux / macOS: export DB_PASSWORD=你的密码
+# Windows PowerShell: $env:DB_PASSWORD="你的密码"
+
+cd erp-java
+mvn spring-boot:run
+```
+
+- 系统首页：<http://localhost:8080/>
+- Swagger：<http://localhost:8080/swagger-ui.html>
+- 首次启动会自动建表并插入模拟数据（供应商 / 零部件 / 订单等）
+
+> `erp-java/` 为原项目经授权收录，来源与改动见 [erp-java/NOTICE.md](erp-java/NOTICE.md)。
+
+### 5. 启动 OpenSandbox Server
 
 需要 Docker 已运行，推荐在 **Linux / WSL2** 中部署：
 
@@ -178,7 +201,7 @@ SANDBOX_DOMAIN=http://localhost:8080
 
 > 注意：OpenSandbox 与 Java ERP 默认都使用 8080。如果两者跑在同一台机器上，请给其中一个换端口，并通过环境变量指向。
 
-### 5. 一键启动
+### 6. 一键启动
 
 ```bash
 python start_web.py
@@ -187,7 +210,7 @@ python start_web.py
 启动顺序：MCP Server（8000）→ FastAPI（8090）→ Vue（3000）。
 看到 `All services started successfully!` 表示全部就绪；后端日志中应出现 `预热沙箱就绪: <sandbox-id>`。
 
-### 6. 验证
+### 7. 验证
 
 ```bash
 curl http://localhost:8090/health
@@ -196,8 +219,8 @@ curl http://localhost:8090/health
 
 浏览器打开 <http://localhost:3000>，发送“你好”：
 
-- 有 Java ERP：可体验供应商、库存、订单等业务工具。
-- 没有 Java ERP：对话、沙箱、技能与 HITL 仍可用，业务工具会返回错误提示，这是预期行为。
+- 已启动 Java ERP：可体验供应商、库存、订单等业务工具。
+- 未启动 Java ERP：对话、沙箱、技能与 HITL 仍可用，业务工具会返回错误提示，这是预期行为。
 - 第一条消息可能等待数十秒，属于沙箱冷启动/预热未完成。
 
 ### 手动分别启动（可选）
@@ -216,6 +239,9 @@ PYTHONPATH=src uvicorn api_view.web_main:app --host 0.0.0.0 --port 8090
 
 # 3) Vue 前端
 cd frontend && npm install && npm run dev
+
+# 4) Java ERP（可选）
+cd erp-java && mvn spring-boot:run
 ```
 
 ### 常见问题
@@ -227,6 +253,7 @@ cd frontend && npm install && npm run dev
 | `MCP 工具加载失败` | MCP Server 未启动或端口不是 8000；检查 `ERP_MCP_URL`，先启动 MCP 再启动后端 |
 | 发消息时报沙箱连接错误 | OpenSandbox 未启动、`SANDBOX_DOMAIN` 不正确，或 Docker 不可用 |
 | `Container is running but has no assigned IP` | 沙箱 TTL 到期/容器异常；系统会自动重建，稍后重试 |
+| Java ERP 启动失败（Access denied / Connection refused） | MySQL 未启动、`motorparts_db` 未创建，或 `DB_PASSWORD` 不正确 |
 | 端口被占用（3000/8000/8090/8080） | 停止占用进程，或修改对应端口配置 |
 | Linux 安装 `pywin32` 报错 | 使用仓库最新 `requirements.txt`（已加 Windows 条件标记） |
 | 前端 `npm install` 很慢 | 可切换镜像：`npm config set registry https://registry.npmmirror.com` |

@@ -4,7 +4,7 @@
     <div class="message-list" ref="messageListRef">
       <!-- 空状态 -->
       <div v-if="displayMessages.length === 0" class="empty-state">
-        <div class="empty-icon"><img src="/logo.svg" alt="ERP OpenClaw" /></div>
+        <div class="empty-icon"><img src="/logo.svg" alt="ERP Agent" /></div>
         <h2>基于 DeepAgents 的 ERP 采购智能助手</h2>
         <p>我可以帮你分析供应商比价、查询采购订单、生成采购报告</p>
         <div class="feature-list">

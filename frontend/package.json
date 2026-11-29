@@ -1,5 +1,5 @@
 {
-  "name": "erp-openclaw-frontend",
+  "name": "erp-agent-frontend",
   "version": "1.0.0",
   "description": "ERP 采购智能助手前端 - Vue 3 + Vite",
   "type": "module",
