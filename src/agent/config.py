@@ -42,21 +42,23 @@ SUMMARY_MODEL = ChatOpenAI(
         }
     }
 )
-# 备用模型（当主模型故障时使用）
+# 备用模型（可选）：只有配置了 ZHIPU_API_KEY 时才创建
 # 注意: GLM 是智谱的模型，使用智谱的 base_url
-FALLBACK_MODEL = init_chat_model(
-    "glm-5.3",
-    model_provider="openai",
-    temperature=1.0,
-    base_url=ZHIPU_BASE_URL,
-    api_key=ZHIPU_API_KEY,
-    profile={
-        "max_input_tokens": 128000,
-        "max_output_tokens": 8192,
-        "tool_calling": True,
-        "structured_output": True,
-    }
-)
+FALLBACK_MODEL = None
+if ZHIPU_API_KEY:
+    FALLBACK_MODEL = init_chat_model(
+        "glm-5.3",
+        model_provider="openai",
+        temperature=1.0,
+        base_url=ZHIPU_BASE_URL,
+        api_key=ZHIPU_API_KEY,
+        profile={
+            "max_input_tokens": 128000,
+            "max_output_tokens": 8192,
+            "tool_calling": True,
+            "structured_output": True,
+        },
+    )
 
 # ---------- 沙箱配置 ----------
 # OpenSandbox 沙箱配置连接
