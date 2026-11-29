@@ -92,33 +92,52 @@ ERP_OPENCLAW/
 
 ## 快速开始
 
-### 依赖的服务
+### 0. 环境要求
 
-| 服务 | 端口 | 说明 |
+| 依赖 | 要求 | 说明 |
 |---|---|---|
-| MongoDB | 27017 | 会话 checkpoint + 展示消息；可用 `MONGODB_URI` 覆盖 |
-| OpenSandbox Server | 8080 | 需 Docker；地址用 `SANDBOX_DOMAIN` 配置；见下方"部署沙箱服务" |
-| Java ERP 后端 | 8080 | **仓库不包含**，需自行提供；地址用 `JAVA_API_BASE_URL` 配置 |
-| MCP Server | 8000 | 项目自带，可由 `start_web.py` 拉起 |
-| 图表 MCP（可选） | 外部 https | 通过 `ANALYSIS_MCP_URL` 配置；不配置则图表工具不可用 |
+| Python | 3.11 | `requirements.txt` 按 3.11 生成 |
+| Node.js | 18+ | 运行 Vue 前端（Vite 5） |
+| MongoDB | 5+ | 会话 checkpoint 与展示消息 |
+| Docker | 已运行 | OpenSandbox Server 依赖 Docker |
+| DeepSeek API Key | 必填 | 主模型 |
+| 智谱 API Key | 可选 | 备用模型；不配置则跳过 |
+| Java ERP 后端 | 可选 | 仓库不包含；缺失时业务工具调用会返回错误 |
 
-> 说明：Java ERP 后端与外部图表 MCP 不随仓库提供。没有它们时，对话、沙箱、技能与 HITL 流程仍可运行，只是业务/图表工具调用会返回错误。
+> **重要**：OpenSandbox 是聊天所必需的（每个用户一个沙箱用于执行技能与代码）。没有它，服务和页面仍能启动，但发送第一条消息会失败。
 
-### 安装
+### 1. 安装
 
 ```bash
-git clone <repo>
+git clone https://github.com/hujun20240914-commits/ERP_OPENCLAW.git
 cd ERP_OPENCLAW
 
-python -m venv .venv            # 或 conda create -n erp-agent python=3.11
-# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+source .venv/bin/activate
 
+python -m pip install -U pip
 pip install -r requirements.txt
-pip install -e .                # 以可编辑模式安装 agent 包
-cp .env.example .env            # 填入 LLM Key 与服务地址
+pip install -e .
 ```
 
-服务地址统一从 `.env` 读取（均有本地默认值）：
+### 2. 配置 `.env`
+
+```bash
+cp .env.example .env
+```
+
+最小配置（只需要 DeepSeek）：
+
+```dotenv
+LLM_MODEL_ID=deepseek-chat
+DEEPSEEK_API_KEY=sk-你的key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+```
+
+其余变量均有本地默认值，按需覆盖：
 
 | 环境变量 | 默认值 | 用途 |
 |---|---|---|
@@ -130,34 +149,87 @@ cp .env.example .env            # 填入 LLM Key 与服务地址
 
 `STORE` 仍为开发期的 `InMemoryStore`，生产环境可替换为持久化 Store 实现。
 
-### 启动
+### 3. 启动 MongoDB
+
+```bash
+docker run -d --name erp-mongo -p 27017:27017 mongo:7
+```
+
+已有 MongoDB 可跳过这一步，确保 `MONGODB_URI` 指向它即可。
+
+### 4. 启动 OpenSandbox Server
+
+需要 Docker 已运行，推荐在 **Linux / WSL2** 中部署：
+
+```bash
+pip install opensandbox-server
+opensandbox-server init-config /etc/opensandbox/config.toml --example docker-zh
+# 按需修改 [server] host / port，默认 8080
+OPENSANDBOX_INSECURE_SERVER=YES opensandbox-server --config /etc/opensandbox/config.toml
+```
+
+然后在 `.env` 中设置：
+
+```dotenv
+SANDBOX_DOMAIN=http://localhost:8080
+```
+
+首次创建沙箱会拉取镜像 `code-interpreter:v1.0.2` 并安装依赖，可能耗时数分钟。
+
+> 注意：OpenSandbox 与 Java ERP 默认都使用 8080。如果两者跑在同一台机器上，请给其中一个换端口，并通过环境变量指向。
+
+### 5. 一键启动
 
 ```bash
 python start_web.py
 ```
 
-- 自动启动 MCP（8000 已被占用时复用）
-- 启动 FastAPI（8090）与 Vue 前端（3000）
-- 打开 http://localhost:3000 ，接口文档 http://localhost:8090/docs
+启动顺序：MCP Server（8000）→ FastAPI（8090）→ Vue（3000）。
+看到 `All services started successfully!` 表示全部就绪；后端日志中应出现 `预热沙箱就绪: <sandbox-id>`。
 
-也可手动分别启动：
+### 6. 验证
 
 ```bash
-uvicorn api_view.web_main:app --host 0.0.0.0 --port 8090   # 需 PYTHONPATH=src
-python -m mcp_server.server_main
+curl http://localhost:8090/health
+# {"status":"healthy",...}
+```
+
+浏览器打开 <http://localhost:3000>，发送“你好”：
+
+- 有 Java ERP：可体验供应商、库存、订单等业务工具。
+- 没有 Java ERP：对话、沙箱、技能与 HITL 仍可用，业务工具会返回错误提示，这是预期行为。
+- 第一条消息可能等待数十秒，属于沙箱冷启动/预热未完成。
+
+### 手动分别启动（可选）
+
+必须按 MCP → 后端 → 前端的顺序：
+
+```bash
+# 1) MCP Server
+# Linux / macOS
+PYTHONPATH=src python -m mcp_server.server_main
+# Windows PowerShell
+$env:PYTHONPATH="src"; python -m mcp_server.server_main
+
+# 2) FastAPI
+PYTHONPATH=src uvicorn api_view.web_main:app --host 0.0.0.0 --port 8090
+
+# 3) Vue 前端
 cd frontend && npm install && npm run dev
 ```
 
-### 部署沙箱服务（OpenSandbox）
+### 常见问题
 
-沙箱服务是独立进程，需要 Docker：
-
-```bash
-pip install opensandbox-server
-opensandbox-server init-config /etc/opensandbox/config.toml --example docker-zh
-# [server] host = "0.0.0.0" / port = 8080
-OPENSANDBOX_INSECURE_SERVER=YES opensandbox-server --config /etc/opensandbox/config.toml
-```
+| 现象 | 原因 / 处理 |
+|---|---|
+| `No module named 'api_view'` | 未设置 `PYTHONPATH=src`；建议直接用 `start_web.py` |
+| `Did not find openai_api_key` / 401 | `.env` 未创建、未填 `DEEPSEEK_API_KEY`，或未在项目根目录启动 |
+| `MCP 工具加载失败` | MCP Server 未启动或端口不是 8000；检查 `ERP_MCP_URL`，先启动 MCP 再启动后端 |
+| 发消息时报沙箱连接错误 | OpenSandbox 未启动、`SANDBOX_DOMAIN` 不正确，或 Docker 不可用 |
+| `Container is running but has no assigned IP` | 沙箱 TTL 到期/容器异常；系统会自动重建，稍后重试 |
+| 端口被占用（3000/8000/8090/8080） | 停止占用进程，或修改对应端口配置 |
+| Linux 安装 `pywin32` 报错 | 使用仓库最新 `requirements.txt`（已加 Windows 条件标记） |
+| 前端 `npm install` 很慢 | 可切换镜像：`npm config set registry https://registry.npmmirror.com` |
 
 ---
 
